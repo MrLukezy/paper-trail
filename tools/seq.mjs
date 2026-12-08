@@ -56,6 +56,29 @@ if (scenario === 'rise') {
   await page.keyboard.up('Space');
   await step(30);
   await shot('e-after');
+} else if (scenario === 'rig') {
+  // 骨架自检：把朝向/挥灯进度钉死，逐帧看清手臂与灯杖的姿势（配合 --w 2560 --h 1440 放大看）
+  await begin();
+  await step(60 * 4);
+  const pose = async (name, facing, atk, combo, dir) => {
+    await page.evaluate(([facing, atk, combo, dir]) => {
+      const g = window.__pt.game, p = g.player;
+      p.facing = facing; p.atkT = atk; p.combo = combo; p.swingDir = dir;
+      p.vx = p.vz = 0; p.kx = p.kz = 0;
+    }, [facing, atk, combo, dir]);
+    await step(1);
+    await shot(name);
+  };
+  await pose('idle-right', 1, -1, 0, 1);
+  await pose('idle-left', -1, -1, 0, 1);
+  for (const [i, seg] of [[0, 0.12], [1, 0.4], [2, 0.66], [3, 0.95]]) {
+    await pose(`swing1-right-${i}`, 1, seg * 0.2, 0, 1);
+  }
+  for (const [i, seg] of [[0, 0.12], [1, 0.4], [2, 0.66], [3, 0.95]]) {
+    await pose(`swing1-left-${i}`, -1, seg * 0.2, 0, 1);
+  }
+  await pose('spin-right', 1, 0.12, 2, 1);
+  await pose('spin-left', -1, 0.12, 2, 1);
 } else if (scenario === 'mouse') {
   await begin();
   await step(60 * 4);

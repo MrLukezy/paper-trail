@@ -8,7 +8,7 @@
     <link rel="icon" href="data:," />
     <style>
       :root { --serif: Georgia, 'Times New Roman', 'Songti SC', 'STSong', 'SimSun', 'Noto Serif CJK SC', 'Source Han Serif SC', serif; --ink: #5a3a28; --paper: #f1e4c6; }
-      html, body { background: #1c130d; height: 100%; margin: 0; overflow: hidden; font-family: var(--serif); }
+      html, body { background: #1c130d; height: 100%; margin: 0; overflow: hidden; font-family: var(--serif); overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
       canvas#atlas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: crosshair; touch-action: none; }
       #hud { position: fixed; inset: 0; pointer-events: none; -webkit-user-select: none; user-select: none; color: var(--ink); opacity: 0; transition: opacity 0.8s; }
       #hud.on { opacity: 1; }
@@ -58,6 +58,65 @@
       #card button:active { transform: translateY(2px); box-shadow: 0 1px 0 #8f2a22; }
       #card .stats { font-size: 14px; letter-spacing: 0.1em; line-height: 2; margin: 14px 0 22px; }
       #card .stats b { background: none; border: 0; padding: 0; margin: 0 4px; color: #cf3f2b; font-size: 20px; }
+
+      /* ───────────── 触屏操作层（只在 body.touch 且游戏中出现）───────────── */
+      #touch { position: fixed; inset: 0; display: none; pointer-events: none; -webkit-user-select: none; user-select: none; touch-action: none; z-index: 5; }
+      body.touch #touch { display: block; }
+      body.touch #touch.hidden { display: none; }
+      #pad { position: absolute; left: 0; bottom: 0; width: 46vw; height: 58vh; pointer-events: auto; touch-action: none; }
+      #stick { position: absolute; left: var(--x, 30vw); top: var(--y, 60vh); width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 1.5px solid #5a3a2855; background: #f1e4c62e; opacity: 0; transition: opacity 0.12s; }
+      #stick.on { opacity: 1; }
+      #stick-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: #f1e4c6cc; box-shadow: inset 0 1px #fbf6ea, 0 2px 6px #1e0f0555; transform: translate(-50%, -50%); }
+      #pad-btns { position: absolute; right: 16px; bottom: 18px; display: flex; align-items: flex-end; gap: 12px; pointer-events: none; }
+      .tbtn { pointer-events: auto; touch-action: none; font-family: var(--serif); font-weight: 700; color: #4a2b1a; background: #f1e4c6dd; border: 1.5px solid #5a3a2855; border-radius: 50%; box-shadow: inset 0 1px #fbf6ea, 0 3px 10px #1e0f0555; display: flex; align-items: center; justify-content: center; letter-spacing: 0.05em; transition: transform 0.06s, background 0.06s; }
+      .tbtn.big { width: 84px; height: 84px; font-size: 15px; }
+      .tbtn.small { width: 62px; height: 62px; font-size: 12.5px; }
+      .tbtn.tiny { width: 44px; height: 44px; font-size: 14px; position: absolute; right: 16px; top: 92px; pointer-events: auto; }
+      .tbtn.down { transform: scale(0.94); background: #e6d4ac; }
+      #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #1c130df2; color: #f1e4c6; font: 600 15px/1.9 var(--serif); letter-spacing: 0.16em; text-align: center; z-index: 9; }
+      @media (orientation: portrait) and (pointer: coarse) { body.touch #rotate { display: flex; } }
+
+      /* ───────────── 小屏 / 竖屏排版 ───────────── */
+      /* 触屏设备：HUD 收紧一点，"E" 提示没意义就去掉 */
+      body.touch #hud-left { top: 12px; left: 12px; gap: 6px; }
+      body.touch #hud-right { top: 12px; right: 12px; }
+      body.touch .tag { font-size: 11.5px; padding: 6px 10px 5px; }
+      body.touch #hearts img, body.touch #lanterns img { width: 18px; height: 18px; margin-right: 2px; }
+      body.touch #lanterns::after { display: none; }
+      body.touch #boss { top: 56px; width: min(60vw, 460px); }
+      body.touch #hint { bottom: 108px; padding: 0 16px; }
+      /* 横过来的手机屏幕很矮：弹卡要能整张放下，放不下就自己滚 */
+      @media (max-height: 520px) {
+        #card { padding: 16px 24px 14px; max-height: 94vh; overflow: auto; }
+        #card h1 { font-size: 30px; margin: 4px 0 0; }
+        #card .sub { font-size: 11px; letter-spacing: 0.34em; }
+        #card p.lead { font-size: 12px; margin: 8px 0 6px; line-height: 1.55; }
+        #card ul { font-size: 11px; line-height: 1.7; margin-bottom: 10px; }
+        #card .kicker { font-size: 9px; }
+        #card button { font-size: 13px; padding: 10px 20px 9px; }
+        #card .stats { font-size: 12px; line-height: 1.7; margin: 8px 0 12px; }
+        #banner { top: 20vh; }
+      }
+      @media (max-width: 700px) {
+        #hud-left { top: 10px; left: 10px; gap: 5px; }
+        #hud-right { top: 10px; right: 10px; }
+        .tag { font-size: 11px; padding: 6px 9px 5px; letter-spacing: 0.04em; }
+        #hearts img, #lanterns img { width: 17px; height: 17px; margin-right: 1px; }
+        #lanterns::after { display: none; }
+        #boss { top: 52px; width: min(72vw, 460px); }
+        #banner { top: 26vh; }
+        #banner-title { font-size: 17px; padding: 9px 16px 8px; letter-spacing: 0.16em; }
+        #banner-sub { font-size: 12px; letter-spacing: 0.1em; }
+        #hint { font-size: 11px; bottom: 3vh; letter-spacing: 0.06em; padding: 0 12px; }
+        #card { padding: 22px 20px 20px; max-width: min(92vw, 460px); }
+        #card h1 { font-size: 40px; margin: 8px 0 2px; }
+        #card .sub { font-size: 12px; letter-spacing: 0.36em; }
+        #card p.lead { font-size: 13px; margin: 12px 0 10px; line-height: 1.7; }
+        #card ul { font-size: 12px; line-height: 1.95; margin-bottom: 16px; }
+        #card .kicker { font-size: 9.5px; letter-spacing: 0.24em; }
+        #card button { font-size: 14px; padding: 12px 22px 11px; }
+        .dmg { font-size: 17px; }
+      }
     </style>
   </head>
   <body>
@@ -74,6 +133,18 @@
       <div id="hint"></div>
     </div>
     <div id="screen" class="on"><div id="card"><div class="kicker">PAPER TRAIL</div><h1>纸径</h1><p class="lead">正在折纸…</p></div></div>
+
+    <!-- 触屏操作层（键盘鼠标下不显示） -->
+    <div id="touch" aria-hidden="true">
+      <div id="pad"><div id="stick"><div id="stick-knob"></div></div></div>
+      <div id="pad-btns">
+        <button class="tbtn small" id="t-lamp" type="button">挂灯</button>
+        <button class="tbtn small" id="t-dash" type="button">冲刺</button>
+        <button class="tbtn big" id="t-atk" type="button">挥灯</button>
+      </div>
+      <button class="tbtn tiny" id="t-pause" type="button" aria-label="暂停">II</button>
+    </div>
+    <div id="rotate">请把手机横过来<br>纸页才好摊开</div>
     <!--__SCRIPT__-->
   </body>
 </html>

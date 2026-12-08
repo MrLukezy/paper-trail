@@ -14,7 +14,8 @@
  *  rim    : true  -> engine adds the cream paper rim by dilating the silhouette (not drawn here).
  *           false -> textures / FX, use as-is.
  *  glow   : { x, y, r } light source (lantern pane) in canvas px.
- *  hand   : traveller sprites only — suggested canvas px where the `staff` pivot (hand) should sit.
+ *  hand   : traveller / staff sprites — suggested canvas px of the shoulder joint, i.e. where the
+ *           `staff` pivot should sit (the arm+staff rig rotates about the shoulder, not the hand).
  *
  * Deterministic: every sprite draws from its own seeded stream (mulberry32 keyed by name + seed),
  * so editing one sprite never changes another. The two halves of a tree (`*_back` / `*_front`)
@@ -475,40 +476,86 @@ function drawLantern(g, cx, cy, w, h) {
   return { x: cx, y: cy, r: Math.max(w, h) * 0.5 };
 }
 
-function drawStaff(g) {
-  const { ctx, lw, lw2 } = g;
-  const A = [34, 238], B = [226, 46];
-  // sleeve (behind the staff)
+/**
+ * 右臂（袖子 + 拳头），旋转支点在**肩膀**（画布 86,128）。
+ *
+ * 手臂向右下伸出，末端是握拳的手；灯杖是单独的贴图（drawStaff），挂在手腕上。
+ * 这样引擎可以「肩转一点、腕转很多」，挥灯时手臂不会整条甩到脸上去。
+ */
+function drawArm(g) {
+  const { lw, lw2 } = g;
+  const SH = [86, 128];
+  const L = 70;                      // 手臂长度（画布 px）
+  const ux = 0.819, uy = 0.574;      // 手臂方向：向右下约 35°，自然下垂
+  const nx = -uy, ny = ux;           // 手臂法线（指向下缘）
+  const q = (t, o) => [SH[0] + ux * L * t + nx * o, SH[1] + uy * L * t + ny * o];
+  const WR = q(1, 0);
+  const S1 = q(0, 17), S2 = q(0, -17);
+  const W1 = q(1, 13), W2 = q(1, -13);
+
+  // 肩头圆盖：把转动接缝盖住（圆形转起来形状不变）
+  shape(g, (c) => ellipse(c, SH[0], SH[1], 18, 17), PAL.tealGreen, lw);
+
   const sleeve = (c) => {
-    c.moveTo(70.9, 119.3); c.lineTo(96.6, 157.1); c.lineTo(79.4, 170.9); c.lineTo(49.1, 136.8);
-    c.quadraticCurveTo(46, 114, 70.9, 119.3); c.closePath();
+    c.moveTo(S1[0], S1[1]);
+    c.quadraticCurveTo(...q(-0.16, 15), S2[0], S2[1]);
+    c.lineTo(W2[0], W2[1]);
+    c.lineTo(W1[0], W1[1]);
+    c.quadraticCurveTo(...q(1.06, 15), S1[0], S1[1]);
+    c.closePath();
   };
   shape(g, sleeve, PAL.tealGreen, lw);
   clip(g, sleeve, () => {
-    flat(g, (c) => poly(c, [[30, 130], [52, 110], [100, 190], [70, 190]]), PAL.tealDark);
-    flat(g, (c) => poly(c, [[66, 110], [84, 116], [104, 156], [96, 160]]), PAL.tealLight);
+    flat(g, (c) => poly(c, [q(0, 5), q(0, 22), q(1.1, 26), q(1.1, 9)]), PAL.tealDark);
+    flat(g, (c) => poly(c, [q(0.05, -15), q(0.1, -8), q(0.95, -6), q(0.85, -13)]), PAL.tealLight);
   });
   strokePath(g, sleeve, PAL.line, lw);
-  shape(g, (c) => poly(c, [[93.5, 153.2], [99.7, 161], [82.5, 174.8], [76.3, 167]]), PAL.tealDark, lw2);
-  // staff with crook
-  const pole = (c) => { c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.quadraticCurveTo(238, 28, 236, 56); };
+
+  // 袖口
+  shape(g, (c) => poly(c, [q(0.82, 14), q(0.95, 13), q(0.95, -13), q(0.82, -14)]), PAL.tealDark, lw2);
+
+  // 握拳的手
+  const [hx, hy] = q(1.06, 0);
+  shape(g, (c) => ellipse(c, hx, hy, 12.5, 11.5, 0.61), PAL.paper, lw);
+  line(g, [[hx - 9, hy - 3], [hx - 2, hy - 8]], PAL.line, lw2);
+  line(g, [[hx - 7, hy + 3], [hx + 2, hy - 3]], PAL.line, lw2);
+  line(g, [[hx - 4, hy + 8], [hx + 4, hy + 2]], PAL.line, lw2);
+  return { hand: { x: Math.round(hx), y: Math.round(hy) } };
+}
+
+/**
+ * 灯杖：杖身 + 弯钩 + 灯笼，旋转支点在**握点**（画布 100,150），不是杖的中间。
+ * 引擎把这张卡挂在手腕上绕握点转，杖就绕着握点划弧（像真的在挥一根杖）。
+ * 杖尖朝右上约 62°，灯笼垂在弯钩下方。
+ */
+function drawStaff(g) {
+  const { ctx, lw, lw2 } = g;
+  const P = [100, 150];                 // 握点 = 旋转支点
+  const px = 0.469, py = -0.883;        // 杖的方向（右上，约 62°）
+  const B = [P[0] - px * 44, P[1] - py * 44];   // 杖尾
+  const T = [P[0] + px * 112, P[1] + py * 112]; // 杖身顶端
+  const pole = (c) => {
+    c.moveTo(B[0], B[1]);
+    c.lineTo(T[0], T[1]);
+    c.quadraticCurveTo(T[0] + 30, T[1] - 22, T[0] + 34, T[1] + 16);
+    c.quadraticCurveTo(T[0] + 36, T[1] + 40, T[0] + 18, T[1] + 34);
+  };
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.beginPath(); pole(ctx); ctx.lineWidth = 9 + lw * 2; ctx.strokeStyle = PAL.line; ctx.stroke();
-  ctx.beginPath(); pole(ctx); ctx.lineWidth = 9; ctx.strokeStyle = PAL.wood; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(A[0] + 2.6, A[1] + 2.6); ctx.lineTo(B[0] + 2.6, B[1] + 2.6);
-  ctx.lineWidth = 2.6; ctx.strokeStyle = PAL.woodDark; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(A[0] - 5, A[1] + 5); ctx.lineTo(A[0] + 6, A[1] - 6);
-  ctx.lineWidth = 9; ctx.strokeStyle = PAL.woodDark; ctx.stroke();
+  ctx.beginPath(); pole(ctx); ctx.lineWidth = 9.5 + lw * 2; ctx.strokeStyle = PAL.line; ctx.stroke();
+  ctx.beginPath(); pole(ctx); ctx.lineWidth = 9.5; ctx.strokeStyle = PAL.wood; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(B[0] + 2.8, B[1] + 2.4); ctx.lineTo(T[0] + 2.8, T[1] + 2.4);
+  ctx.lineWidth = 2.8; ctx.strokeStyle = PAL.woodDark; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(B[0] - 4, B[1] + 3); ctx.lineTo(B[0] + 5, B[1] - 5);
+  ctx.lineWidth = 9.5; ctx.strokeStyle = PAL.woodDark; ctx.stroke();
   ctx.restore();
-  // lantern hanging from the crook
-  line(g, [[236, 56], [221, 74]], PAL.line, lw2);
-  const glow = drawLantern(g, 220, 108, 34, 44);
-  // hand
-  shape(g, (c) => ellipse(c, 96, 176, 13.5, 12.5, -0.78), PAL.paper, lw);
-  line(g, [[88, 172], [96, 164]], PAL.line, lw2);
-  line(g, [[93, 179], [102, 170]], PAL.line, lw2);
-  line(g, [[98, 184], [106, 176]], PAL.line, lw2);
+
+  // 从弯钩垂下的灯笼
+  const hook = [T[0] + 22, T[1] + 39];
+  line(g, [hook, [hook[0] - 3, hook[1] + 9]], PAL.line, lw2);
+  const glow = drawLantern(g, hook[0] - 5, hook[1] + 29, 34, 42);
   return { glow };
 }
 
@@ -796,7 +843,8 @@ function drawHeart(g) {
 def('traveller_idle', 2.0, 2.25, 128, (g) => drawTraveller(g, 'idle'));
 def('traveller_walk1', 2.0, 2.25, 128, (g) => drawTraveller(g, 'walk1'));
 def('traveller_walk2', 2.0, 2.25, 128, (g) => drawTraveller(g, 'walk2'));
-def('staff', 2.0, 2.0, 128, drawStaff, { px: 96, py: 176 });
+def('arm', 2.0, 2.0, 128, drawArm, { px: 86, py: 128 });
+def('staff', 2.0, 2.0, 128, drawStaff, { px: 100, py: 150 });
 def('blob', 1.25, 1.25, 128, drawBlob);
 def('fox', 2.25, 1.75, 128, drawFox);
 def('moth_1', 1.75, 1.5, 128, (g) => drawMoth(g, 0)); // wings spread

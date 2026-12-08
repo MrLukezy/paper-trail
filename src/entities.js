@@ -23,11 +23,19 @@ export class Player {
     this.body = makeCard(A.traveller_idle, { dynamic: true });
     this.root.add(this.body);
     this.frameTex = [A.traveller_idle, A.traveller_walk1, A.traveller_walk2].map((s) => spriteTexture(s.canvas));
+    // 两节骨：肩膀 → 手腕 → 灯杖握点。
+    // 立牌永远正对镜头，所以只能绕 z（屏幕平面）转：绕 y 会把卡片侧过去，手臂看着就错位了。
+    this.armPivot = new THREE.Group();
+    this.armPivot.position.set(0.33, 0.85, 0.05); // 角色右肩（贴图袖根的位置）
+    this.arm = makeCard(A.arm, { dynamic: true });
+    this.armPivot.add(this.arm);
+    this.root.add(this.armPivot);
+
     this.staffPivot = new THREE.Group();
-    this.staffPivot.position.set(0.2, 1.0, 0.08);
+    this.staffPivot.position.set(0.477, -0.336, 0.01); // 手腕相对肩膀的偏移
+    this.armPivot.add(this.staffPivot);
     this.staff = makeCard(A.staff, { dynamic: true });
     this.staffPivot.add(this.staff);
-    this.root.add(this.staffPivot);
     const s = A.staff;
     if (s.glow) {
       const lx = ((s.glow.x - s.px) / s.canvas.width) * s.w, ly = ((s.py - s.glow.y) / s.canvas.height) * s.h;
@@ -96,19 +104,16 @@ export class Player {
       this.vx = this.vz = 0;
       return;
     }
-    let mx = (inp.down('KeyD') || inp.down('ArrowRight') ? 1 : 0) - (inp.down('KeyA') || inp.down('ArrowLeft') ? 1 : 0);
-    let mz = (inp.down('KeyS') || inp.down('ArrowDown') ? 1 : 0) - (inp.down('KeyW') || inp.down('ArrowUp') ? 1 : 0);
-    const ml = Math.hypot(mx, mz);
-    if (ml > 0) {
-      mx /= ml;
-      mz /= ml;
-    }
+    const ax = inp.axis(); // 键盘方向键 + 触屏摇杆
+    let mx = ax.x, mz = ax.z;
+    const ml = ax.len;
 
     // 冲刺（带无敌帧）
     if ((inp.hit('ShiftLeft') || inp.hit('ShiftRight') || inp.hit('KeyK')) && this.dashCd <= 0) {
-      if (ml > 0) {
-        this.dashX = mx;
-        this.dashZ = mz;
+      if (ml > 0.2) {
+        const dl = Math.hypot(mx, mz) || 1;
+        this.dashX = mx / dl;
+        this.dashZ = mz / dl;
       } else {
         this.dashX = this.facing;
         this.dashZ = 0;
@@ -208,17 +213,25 @@ export class Player {
     if (this.dashT > 0) tilt = -0.55 * this.dashX;
     if (this.atkT >= 0) tilt = -0.2 * this.facing * Math.sin((this.atkT / ATK_DUR) * Math.PI);
     this.body.rotation.z = damp(this.body.rotation.z, tilt, 18, dt);
-    this.staffPivot.position.x = 0.2 * this.facing;
+    this.armPivot.position.x = 0.33 * this.facing;
+    this.armPivot.scale.x = this.facing; // 左朝向整体镜像，姿势不用再算一遍
 
-    // 灯杖：平时斜举，攻击时水平横扫
-    let theta = this.facing > 0 ? 0.32 : Math.PI - 0.32;
-    theta += Math.sin(this.t * 1.7) * 0.05;
+    // 灯杖：给「杖在屏幕上的角度」定姿势，再拆成肩转一点、腕转很多
+    const POLE_ART = 1.08; // 贴图里杖身本身的上扬角（约 62°）
+    let poleScreen = 1.30 + Math.sin(this.t * 1.7) * 0.06; // 平时斜举
     if (this.atkT >= 0) {
       const e = Math.min(1, this.atkT / (ATK_DUR * 0.8));
       const k = e * e * (3 - 2 * e);
-      theta = this.combo === 2 ? this.aim + this.swingDir * TAU * k : this.aim + this.swingDir * (1.3 - 2.6 * k);
+      poleScreen = this.combo === 2
+        ? 1.2 - TAU * k                                          // 第三下：整圈回旋
+        : (this.swingDir > 0 ? 1.95 - 2.45 * k : -0.5 + 2.45 * k); // 一、二下：一上一下对砍
     }
-    this.staffPivot.rotation.y = -theta;
+    const rig = poleScreen - POLE_ART;
+    const armAngle = clamp(rig * 0.12, -0.22, 0.22);
+    this.armPivot.rotation.z = armAngle;
+    this.staffPivot.rotation.z = rig - armAngle;
+    // 走动时手臂轻微起伏
+    this.arm.position.y = moving ? Math.abs(Math.sin(this.walkT * Math.PI)) * 0.04 : 0;
     // 灯杖轻微起伏
     this.staff.position.y = moving ? Math.abs(Math.sin(this.walkT * Math.PI)) * 0.05 : 0;
 

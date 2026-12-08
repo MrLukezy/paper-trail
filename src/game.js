@@ -14,6 +14,7 @@ export const WAVES = [
   { title: '终章 · 墨纸之王', sub: '把灯举高', boss: true, spawn: [['boss', 1]], cap: 6, gap: 1.2 },
 ];
 const HINT = 'WASD 移动 · 空格 / 左键 挥灯 · Shift 冲刺 · E 挂灯笼 · N 昼夜 · V 视角 · M 音乐 · Esc 暂停';
+const HINT_TOUCH = '左下摇杆移动 · 右下挥灯攻击 · 冲刺闪避 · 挂灯灼烧';
 const ZOOMS = [33, 50];
 const DIR = new THREE.Vector3(0, Math.sin(0.707), Math.cos(0.707)); // 镜头俯角约 40°
 
@@ -235,7 +236,7 @@ export class Game {
     this.audio.click();
     this.ui.screen(null);
     this.ui.showHud(true);
-    this.ui.hint(HINT, 10);
+    this.ui.hint(this.ui.isTouch ? HINT_TOUCH : HINT, 10);
     this.beginIntro();
   }
 

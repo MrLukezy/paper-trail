@@ -7,9 +7,15 @@ import { Post } from './post.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
+import { initTouch } from './touch.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('atlas');
+// 触屏设备（手机 / 平板）：换触屏操作 + 降一档画质
+const isTouch =
+  (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+  (navigator.maxTouchPoints || 0) > 0;
+document.body.classList.add(isTouch ? 'touch' : 'mouse');
 
 function boot() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
@@ -18,11 +24,14 @@ function boot() {
   const rname = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
   // 软件渲染（无显卡）自动降档
   const soft = /swiftshader|llvmpipe|software|basic render/i.test(rname);
-  const q = params.get('q') || (soft ? 'low' : 'high');
+  const q = params.get('q') || (soft ? 'low' : isTouch ? 'mid' : 'high');
   const quality =
     q === 'low'
       ? { name: 'low', dpr: 1, samples: 0, shadow: 1024, ground: 2048, dof: false }
-      : { name: 'high', dpr: 2, samples: 4, shadow: 2048, ground: 4096, dof: true };
+      : q === 'mid'
+        // 手机：保留移轴景深的味道，但砍采样、贴地阴影和地面贴图尺寸
+        ? { name: 'mid', dpr: 1.5, samples: 0, shadow: 1024, ground: 2048, dof: true }
+        : { name: 'high', dpr: 2, samples: 4, shadow: 2048, ground: 4096, dof: true };
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -30,7 +39,7 @@ function boot() {
   const post = new Post(renderer, { samples: quality.samples, hdr });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 16 / 9, 2, 240);
-  const ui = new UI();
+  const ui = new UI(isTouch);
   const audio = new Audio();
   const input = new Input(canvas);
 
@@ -39,6 +48,7 @@ function boot() {
   for (const k in raw) ART[k] = raw[k].rim === false ? raw[k] : withRim(raw[k]);
 
   const game = new Game({ renderer, scene, camera, ART, ui, audio, input, post, quality });
+  const touch = isTouch ? initTouch(input, game) : null;
 
   let dpr = Math.min(window.devicePixelRatio || 1, quality.dpr);
   const maxDpr = dpr;
@@ -64,6 +74,7 @@ function boot() {
     const dt = Math.min(0.05, raw);
     last = now;
     game.frame(dt);
+    if (touch) touch.sync();
     // 帧率持续偏低就自动降一档分辨率（只降不升，避免来回抖动）
     if (game.state === 'playing' && raw < 0.5) {
       ema = ema * 0.95 + raw * 0.05;
@@ -84,6 +95,8 @@ function boot() {
     renderer,
     quality,
     gpu: rname,
+    touch,
+    isTouch,
     get dpr() {
       return dpr;
     },
@@ -94,6 +107,7 @@ function boot() {
     },
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) game.tick(dt);
+      if (touch) touch.sync();
     },
     render() {
       game.render();
