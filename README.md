@@ -94,6 +94,7 @@ ssh ubuntu@43.143.254.153 "sudo install -m644 /tmp/papertrail-index.html /var/ww
 ```
 
 `Cache-Control` 设成了 `no-cache`，所以覆盖后刷新即生效，不用 reload nginx。
+首次部署/重建站点的完整脚本见 `tools/deploy.sh`（幂等，会先备份 vhost 再改）。
 想挂独立子域名（如 `papertrail.lukezystudio.cn`）：在 DNSPod 加一条指向 `43.143.254.153` 的 A 记录，
 再 `certbot --nginx -d papertrail.lukezystudio.cn` 签证书即可，nginx 片段可直接复用。
 
