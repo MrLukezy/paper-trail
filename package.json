@@ -1,0 +1,20 @@
+{
+  "name": "paper-trail-demo",
+  "version": "1.0.0",
+  "description": "纸径 · Paper Trail —— 立体书风格的纸艺打怪小 demo（Three.js，单文件 HTML）",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --dev",
+    "play": "node tools/play.mjs",
+    "seq": "node tools/seq.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.2"
+  }
+}

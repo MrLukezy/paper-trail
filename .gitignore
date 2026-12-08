@@ -1,0 +1,14 @@
+# 依赖
+node_modules/
+
+# 构建产物保留（dist/index.html 是可直接双击运行的成品）
+# 但本地导出的临时文件不要
+*.log
+*.tmp
+
+# 自动试玩截图（体积大，只保留 docs/ 里的精选图）
+shots/
+
+# 系统
+.DS_Store
+Thumbs.db
